@@ -45,6 +45,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -56,6 +57,7 @@ import com.google.firebase.database.ValueEventListener
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.function.Consumer
 import kotlin.random.Random
 
 class MainActivity : AppCompatActivity() {
@@ -75,7 +77,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var stopAlarmBannerBtn: Button
     private lateinit var pinBar: LinearLayout
     private lateinit var pinInput: EditText
-    private lateinit var statusBanner: TextView
+    private lateinit var pinFeedbackText: TextView
 
     private lateinit var tabSendBtn: Button
     private lateinit var tabInboxBtn: Button
@@ -84,14 +86,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inboxContainer: LinearLayout
     private lateinit var sharedContainer: LinearLayout
 
-    // Anlik 2x2 Fotograf Bilesenleri
+    // Anlik 2x2 Fotograf
     private lateinit var instantPreviewWrap: LinearLayout
     private lateinit var instantPreviewImg: ImageView
+    private lateinit var instantFeedbackText: TextView
     private var instantPhotoB64 = ""
     private var pendingCameraUri: Uri? = null
     private var cameraTargetIsInstant = true
 
-    // Mesaj Karti Bilesenleri
+    // Mesaj Karti & Buton Alti Geri Bildirimler
     private lateinit var previewBox: LinearLayout
     private lateinit var previewTitle: TextView
     private lateinit var previewVoiceBadge: TextView
@@ -100,12 +103,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var previewText: TextView
     private lateinit var titleInput: EditText
     private lateinit var msgInput: EditText
+    private lateinit var msgFeedbackText: TextView
     private lateinit var recordBtn: Button
     private lateinit var audioStatusText: TextView
     private lateinit var quickSendVoiceBtn: Button
+    private lateinit var statusFeedbackText: TextView
 
+    // Konum Karti (Sadece Irfan)
     private var geoToggleBtn: Button? = null
     private var geoInfoText: TextView? = null
+    private var geoFeedbackText: TextView? = null
 
     private var selectedPhotoB64 = ""
     private var recordedAudioB64 = ""
@@ -135,24 +142,23 @@ class MainActivity : AppCompatActivity() {
     )
     private val animButtons = mutableListOf<TextView>()
 
-    // 12 Farkli ve Dengeli Kart Rengi
     private val colorSwatches = listOf(
-        "#1E222D" to "#FFFFFF", // Gece Laciverti
-        "#14532D" to "#DCFCE7", // Orman Yesili
-        "#1E3A5F" to "#E0F2FE", // Okyanus Mavisi
-        "#3B1D5E" to "#F3E8FF", // Lavanta Moru
-        "#4A2C2A" to "#FEF3C7", // Sicak Kahve
-        "#7F1D1D" to "#FEF2F2", // Elma Kirmizisi
-        "#0F766E" to "#CCFBF1", // Turkuaz
-        "#FCE7F3" to "#831843", // Acik Pembe
-        "#FEF3C7" to "#78350F", // Krem Sari
-        "#DBEAFE" to "#1E3A8A", // Gokyuzu Mavisi
-        "#DCFCE7" to "#14532D", // Nane Yesili
-        "#F8FAFC" to "#0F172A"  // Bembeyaz
+        "#1E222D" to "#FFFFFF",
+        "#14532D" to "#DCFCE7",
+        "#1E3A5F" to "#E0F2FE",
+        "#3B1D5E" to "#F3E8FF",
+        "#4A2C2A" to "#FEF3C7",
+        "#7F1D1D" to "#FEF2F2",
+        "#0F766E" to "#CCFBF1",
+        "#FCE7F3" to "#831843",
+        "#FEF3C7" to "#78350F",
+        "#DBEAFE" to "#1E3A8A",
+        "#DCFCE7" to "#14532D",
+        "#F8FAFC" to "#0F172A"
     )
     private val swatchViews = mutableListOf<View>()
 
-    // Gelen Tab Bilesenleri
+    // Gelen Tab
     private lateinit var inboxCard: LinearLayout
     private lateinit var inboxTitle: TextView
     private lateinit var inboxImg: ImageView
@@ -160,12 +166,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var playVoiceBtn: Button
     private lateinit var replayAnimBtn: Button
     private lateinit var seenBtn: Button
+    private lateinit var inboxFeedbackText: TextView
     private lateinit var inboxInstantPhotoCard: LinearLayout
     private lateinit var inboxInstantPhotoImg: ImageView
 
-    // Ortak Tab Bilesenleri
+    // Ortak Tab
+    private lateinit var ringFeedbackText: TextView
     private lateinit var flowerStateText: TextView
     private lateinit var flowerSubText: TextView
+    private lateinit var flowerFeedbackText: TextView
 
     private val instantGalleryPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) handleInstantPhotoUri(uri)
@@ -195,7 +204,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16), dp(18), dp(16), dp(40))
         }
 
-        // Acil Alarm Susturma Butonu (Sadece alarm calarken gorunur)
         stopAlarmBannerBtn = Button(this).apply {
             text = "🔕 ALARMI SUSTUR"
             textSize = 19f
@@ -215,7 +223,6 @@ class MainActivity : AppCompatActivity() {
         }
         mainCol.addView(stopAlarmBannerBtn)
 
-        // Ust Baslik + Akilli PIN Butonu
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -247,7 +254,6 @@ class MainActivity : AppCompatActivity() {
         headerRow.addView(pinToggleBtn)
         mainCol.addView(headerRow)
 
-        // PIN Giris Cubugu (Kayitliysa gizli durur ki yanlislikla silinmesin)
         val savedPin = AppConfig.getSavedPin(this)
         pinBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -287,9 +293,9 @@ class MainActivity : AppCompatActivity() {
                 if (p.length >= 4) {
                     AppConfig.savePin(this@MainActivity, p)
                     pinBar.visibility = View.GONE
-                    showBanner("Şifre kaydedildi ✅", false)
+                    showFeedback(pinFeedbackText, "✅ Şifre kaydedildi", false)
                 } else {
-                    showBanner("En az 4 haneli PIN gir.", true)
+                    showFeedback(pinFeedbackText, "En az 4 haneli PIN gir.", true)
                 }
             }
         }
@@ -297,19 +303,16 @@ class MainActivity : AppCompatActivity() {
         pinBar.addView(savePinBtn)
         mainCol.addView(pinBar)
 
-        statusBanner = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#4ADE80"))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        mainCol.addView(statusBanner)
+        pinFeedbackText = makeFeedbackView()
+        mainCol.addView(pinFeedbackText)
 
-        // 3 Buyuk ve Anlasilir Sekme
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = roundRect(bgCard, 14, borderGray)
             setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(10)
+            }
         }
         tabSendBtn = makeTabButton("📤 Gönder") { switchTab(0) }
         tabInboxBtn = makeTabButton("📥 Gelen") { switchTab(1) }
@@ -404,7 +407,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildSendTab() {
-        // 1. ANLIK 2x2 FOTOGRAF KARTI (CapibarApp son surumundeki gibi onizlemeli)
+        // 1. ANLIK 2x2 FOTOGRAF KARTI
         val instantCard = makeCard()
         instantCard.addView(TextView(this).apply {
             text = "📸 Anlık Fotoğraf Gönder (2x2)"
@@ -477,9 +480,12 @@ class MainActivity : AppCompatActivity() {
         })
         instantPreviewWrap.addView(instActionRow)
         instantCard.addView(instantPreviewWrap)
+
+        instantFeedbackText = makeFeedbackView()
+        instantCard.addView(instantFeedbackText)
         sendContainer.addView(instantCard)
 
-        // 2. HIZLI SESLI NOT KARTI (Annenin kolayca basip konusmasi icin)
+        // 2. HIZLI SESLI NOT KARTI
         val voiceCard = makeCard()
         voiceCard.addView(TextView(this).apply {
             text = "🎙️ Sesli Not"
@@ -507,15 +513,6 @@ class MainActivity : AppCompatActivity() {
         }
         voiceCard.addView(recordBtn)
 
-        audioStatusText = TextView(this).apply {
-            text = ""
-            textSize = 13f
-            setTextColor(Color.parseColor("#86EFAC"))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, 0)
-        }
-        voiceCard.addView(audioStatusText)
-
         quickSendVoiceBtn = Button(this).apply {
             text = "📤 Sadece Sesi Hemen Gönder"
             textSize = 15f
@@ -526,11 +523,14 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8)
+                topMargin = dp(10)
             }
             setOnClickListener { pushWidgetMessage(voiceOnly = true) }
         }
         voiceCard.addView(quickSendVoiceBtn)
+
+        audioStatusText = makeFeedbackView()
+        voiceCard.addView(audioStatusText)
         sendContainer.addView(voiceCard)
 
         // 3. MESAJ KARTI & CANLI ONIZLEME
@@ -649,7 +649,6 @@ class MainActivity : AppCompatActivity() {
         }
         formCard.addView(msgInput)
 
-        // Yazı Tipi (Font) - Her Buton Kendi Fontunda Onizlemeli!
         formCard.addView(makeSmallLabel("Yazı Tipi (Önizlemeli)", topDp = 14))
         val fontRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fonts.forEachIndexed { idx, (key, label) ->
@@ -675,7 +674,6 @@ class MainActivity : AppCompatActivity() {
         formCard.addView(fontRow)
         refreshFontSelection(0)
 
-        // Efekt Secici (Tek Dokunuslu Emoji Butonlari)
         formCard.addView(makeSmallLabel("Efekt", topDp = 14))
         val animRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         animOptions.forEachIndexed { idx, (key, emoji) ->
@@ -699,7 +697,6 @@ class MainActivity : AppCompatActivity() {
         formCard.addView(animRow)
         refreshAnimSelection(0)
 
-        // 12 Farkli Renkli Palet (2 Satir x 6 Renk)
         formCard.addView(makeSmallLabel("Kart Rengi", topDp = 14))
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val row2 = LinearLayout(this).apply {
@@ -727,7 +724,6 @@ class MainActivity : AppCompatActivity() {
         formCard.addView(row2)
         refreshSwatchSelection(0)
 
-        // Mesaja Istege Bagli Foto
         formCard.addView(makeSmallLabel("Mesaja Fotoğraf Ekle (İsteğe Bağlı)", topDp = 14))
         val photoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         photoRow.addView(makeGrayButton("🖼️ Galeri") { msgGalleryPicker.launch("image/*") })
@@ -755,6 +751,10 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { pushWidgetMessage(voiceOnly = false) }
         }
         formCard.addView(sendBtn)
+
+        // Direkt Mesaji Gonder butonunun altinda gosterilen onay metni!
+        msgFeedbackText = makeFeedbackView()
+        formCard.addView(msgFeedbackText)
         sendContainer.addView(formCard)
 
         // 4. DURUM ROZETLERI (1x2 Kart Icin)
@@ -785,9 +785,12 @@ class MainActivity : AppCompatActivity() {
         }
         chipScroll.addView(chipRow)
         statusCard.addView(chipScroll)
+
+        statusFeedbackText = makeFeedbackView()
+        statusCard.addView(statusFeedbackText)
         sendContainer.addView(statusCard)
 
-        // 5. KONTROLLU OTOMATIK KONUM (Sadece Irfan'in uygulamasinda gozukur, anneyi karistirmaz)
+        // 5. KONTROLLU 3 DURUMLU OTOMATIK KONUM (Sadece Irfan'in uygulamasinda)
         if (AppConfig.IS_SON) {
             val geoCard = makeCard()
             val geoHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -810,16 +813,45 @@ class MainActivity : AppCompatActivity() {
             geoInfoText = TextView(this).apply {
                 textSize = 12f
                 setTextColor(textMuted)
-                setPadding(0, dp(6), 0, dp(8))
+                setPadding(0, dp(6), 0, dp(10))
             }
             geoCard.addView(geoInfoText)
 
-            val geoBtnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            geoBtnRow.addView(makeGrayButton("🏠 Evi Kaydet") { savePresetZone("home") })
-            geoBtnRow.addView(makeGrayButton("🎓 Okul / İşi Kaydet") { savePresetZone("work") }.apply {
+            // Kampus Kayit Satiri
+            geoCard.addView(makeSmallLabel("🎓 Kampüs Konumu (400m alanı)", topDp = 2))
+            val campRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            campRow.addView(makeGrayButton("📍 Kampüsteyim") { saveCurrentLocationForZone("campus", "🎓 Kampüs") })
+            campRow.addView(makeGrayButton("🗺️ Haritadan Yapıştır") { showCoordinateDialog("campus", "🎓 Kampüs") }.apply {
                 (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
             })
-            geoCard.addView(geoBtnRow)
+            geoCard.addView(campRow)
+
+            // Teyze Kayit Satiri
+            geoCard.addView(makeSmallLabel("🏠 Teyze Konumu (200m alanı)", topDp = 12))
+            val auntRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            auntRow.addView(makeGrayButton("📍 Teyzedeyim") { saveCurrentLocationForZone("aunt", "🏠 Teyze") })
+            auntRow.addView(makeGrayButton("🗺️ Haritadan Yapıştır") { showCoordinateDialog("aunt", "🏠 Teyze") }.apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+            })
+            geoCard.addView(auntRow)
+
+            // Anlik Test & Kontrol Butonu
+            geoCard.addView(Button(this).apply {
+                text = "🔄 Şimdi Konumu Kontrol Et"
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                setTypeface(null, Typeface.BOLD)
+                isAllCaps = false
+                background = roundRect(bgInput, 12, greenOk)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(12)
+                }
+                setOnClickListener { testGeoNow() }
+            })
+
+            geoFeedbackText = makeFeedbackView()
+            geoCard.addView(geoFeedbackText)
             sendContainer.addView(geoCard)
             refreshGeoUI()
         }
@@ -904,9 +936,11 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { markAsSeen(autoTriggered = false) }
         }
         inboxCard.addView(seenBtn)
+
+        inboxFeedbackText = makeFeedbackView()
+        inboxCard.addView(inboxFeedbackText)
         inboxContainer.addView(inboxCard)
 
-        // Gelen Son Anlik Fotograf Karti
         inboxInstantPhotoCard = makeCard().apply {
             gravity = Gravity.CENTER
             visibility = View.GONE
@@ -925,7 +959,6 @@ class MainActivity : AppCompatActivity() {
         inboxInstantPhotoCard.addView(inboxInstantPhotoImg)
         inboxContainer.addView(inboxInstantPhotoCard)
 
-        // Ana Ekrana Widget Ekleme
         val pinCard = makeCard()
         pinCard.addView(TextView(this).apply {
             text = "📲 Ana Ekrana Widget Ekle"
@@ -945,7 +978,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildSharedTab() {
-        // 1. TELEFONUNA BAK ALARMI (En ustte, kocaman ve net)
         val ringCard = makeCard()
         ringCard.addView(TextView(this).apply {
             text = "🔔 Acil Ulaşım Alarmı"
@@ -971,9 +1003,10 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { sendRingPhoneEvent() }
         }
         ringCard.addView(ringBtn)
+        ringFeedbackText = makeFeedbackView()
+        ringCard.addView(ringFeedbackText)
         sharedContainer.addView(ringCard)
 
-        // 2. ORTAK CICEK SULAMA
         val flowerCard = makeCard().apply { gravity = Gravity.CENTER }
         flowerCard.addView(TextView(this).apply {
             text = "🌺 Ortak Saksı Çiçeğimiz"
@@ -1013,9 +1046,10 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { waterSharedFlower() }
         }
         flowerCard.addView(waterBtn)
+        flowerFeedbackText = makeFeedbackView()
+        flowerCard.addView(flowerFeedbackText)
         sharedContainer.addView(flowerCard)
 
-        // 3. TEK SEFERLIK PIL AYARI
         val settingsCard = makeCard()
         settingsCard.addView(makeFullGrayButton("🔋 Arka Plan Pil Kısıtlamasını Kaldır") {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
@@ -1045,11 +1079,7 @@ class MainActivity : AppCompatActivity() {
             v.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor(bgHex))
-                if (i == activeIdx) {
-                    setStroke(dp(3), Color.WHITE)
-                } else {
-                    setStroke(dp(1), Color.parseColor("#64748B"))
-                }
+                if (i == activeIdx) setStroke(dp(3), Color.WHITE) else setStroke(dp(1), Color.parseColor("#64748B"))
             }
         }
     }
@@ -1077,11 +1107,11 @@ class MainActivity : AppCompatActivity() {
         previewText.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
     }
 
-    private fun resolvePin(): String? {
+    private fun resolvePin(feedbackTarget: TextView): String? {
         val p = pinInput.text.toString().trim().ifBlank { AppConfig.getSavedPin(this) }
         if (p.isBlank()) {
             pinBar.visibility = View.VISIBLE
-            showBanner("Önce şifreni (PIN) girip Kaydet'e bas!", true)
+            showFeedback(feedbackTarget, "Önce yukarıdan şifre (PIN) girip Kaydet'e bas!", true)
             return null
         }
         AppConfig.savePin(this, p)
@@ -1089,11 +1119,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pushInstantPhoto() {
-        val pin = resolvePin() ?: return
+        val pin = resolvePin(instantFeedbackText) ?: return
         if (instantPhotoB64.isBlank()) {
-            showBanner("Önce fotoğraf çek veya seç.", true)
+            showFeedback(instantFeedbackText, "Önce fotoğraf çek veya seç.", true)
             return
         }
+        showFeedback(instantFeedbackText, "Gönderiliyor...", false)
         val payload = mapOf(
             "imageBase64" to instantPhotoB64,
             "ts" to System.currentTimeMillis(),
@@ -1101,23 +1132,25 @@ class MainActivity : AppCompatActivity() {
         )
         FirebaseDatabase.getInstance().getReference(AppConfig.PHOTO_SEND_NODE).setValue(payload)
             .addOnSuccessListener {
-                showBanner("Anlık fotoğraf gönderildi! 2x2 karta düştü 📸✅", false)
+                showFeedback(instantFeedbackText, "✅ Fotoğraf gönderildi! Ana ekrana düştü.", false)
                 instantPhotoB64 = ""
                 instantPreviewWrap.visibility = View.GONE
             }
-            .addOnFailureListener { showBanner("Hata: ${it.message}", true) }
+            .addOnFailureListener { showFeedback(instantFeedbackText, "Hata: ${it.message}", true) }
     }
 
     private fun pushWidgetMessage(voiceOnly: Boolean) {
-        val pin = resolvePin() ?: return
+        val fbView = if (voiceOnly) audioStatusText else msgFeedbackText
+        val pin = resolvePin(fbView) ?: return
         val title = titleInput.text.toString().trim().ifBlank { "BAŞLIK" }
         val msg = if (voiceOnly) "🔊 Sesli not gönderdim, dinle ❤️" else msgInput.text.toString().trim()
         val photo = if (voiceOnly) "" else selectedPhotoB64
         if (msg.isBlank() && photo.isBlank() && recordedAudioB64.isBlank()) {
-            showBanner("Mesaj, fotoğraf veya ses ekle.", true)
+            showFeedback(fbView, "Önce bir mesaj, fotoğraf veya ses ekle.", true)
             return
         }
 
+        showFeedback(fbView, "Gönderiliyor...", false)
         val payload = mapOf(
             "pin" to pin,
             "title" to title,
@@ -1132,27 +1165,27 @@ class MainActivity : AppCompatActivity() {
         )
         FirebaseDatabase.getInstance().getReference(AppConfig.SEND_WIDGET_NODE).setValue(payload)
             .addOnSuccessListener {
-                showBanner("Gönderildi! Ana ekrana düştü ✅", false)
+                showFeedback(fbView, if (voiceOnly) "✅ Sesli not gönderildi!" else "✅ Mesaj gönderildi!", false)
                 recordedAudioB64 = ""
-                audioStatusText.text = ""
                 quickSendVoiceBtn.visibility = View.GONE
+                if (!voiceOnly) audioStatusText.visibility = View.GONE
                 updatePreviewBadge()
             }
-            .addOnFailureListener { showBanner("Hata: ${it.message}", true) }
+            .addOnFailureListener { showFeedback(fbView, "Hata: ${it.message}", true) }
     }
 
     private fun pushQuickStatus(statusStr: String) {
-        val pin = resolvePin() ?: return
+        val pin = resolvePin(statusFeedbackText) ?: return
         val (pct, chg) = AppConfig.readBattery(this)
         val map = mutableMapOf<String, Any>("status" to statusStr, "pin" to pin, "updatedAt" to System.currentTimeMillis())
         if (pct >= 0) { map["battery"] = pct; map["charging"] = chg }
         FirebaseDatabase.getInstance().getReference(AppConfig.MY_STATUS_NODE).updateChildren(map)
-            .addOnSuccessListener { showBanner("Durum güncellendi: $statusStr", false) }
-            .addOnFailureListener { showBanner("Hata: ${it.message}", true) }
+            .addOnSuccessListener { showFeedback(statusFeedbackText, "✅ Durum gönderildi: $statusStr", false) }
+            .addOnFailureListener { showFeedback(statusFeedbackText, "Hata: ${it.message}", true) }
     }
 
     private fun waterSharedFlower() {
-        val pin = resolvePin() ?: return
+        val pin = resolvePin(flowerFeedbackText) ?: return
         val ref = FirebaseDatabase.getInstance().getReference(AppConfig.FLOWER_NODE)
         ref.addListenerForSingleValueEvent(object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
@@ -1166,21 +1199,22 @@ class MainActivity : AppCompatActivity() {
                 StatusWidgetProvider.updateAll(this@MainActivity)
                 refreshSharedUI()
                 playFullScreenAnim("flowers")
-                showBanner("Çiçeğimiz sulandı 🌺💧", false)
+                showFeedback(flowerFeedbackText, "✅ Çiçeğimiz sulandı 🌺💧", false)
             }
             override fun onCancelled(error: DatabaseError) {}
         })
     }
 
     private fun sendRingPhoneEvent() {
-        val pin = resolvePin() ?: return
+        val pin = resolvePin(ringFeedbackText) ?: return
         FirebaseDatabase.getInstance().getReference(AppConfig.SEND_EVENT_NODE)
             .setValue(mapOf("type" to "ring_phone", "ts" to System.currentTimeMillis(), "pin" to pin))
-            .addOnSuccessListener { showBanner("🔔 Alarm gönderildi! Tuşa basana kadar çalar.", false) }
+            .addOnSuccessListener { showFeedback(ringFeedbackText, "✅ Alarm gönderildi! Tuşa basana kadar çalar.", false) }
+            .addOnFailureListener { showFeedback(ringFeedbackText, "Hata: ${it.message}", true) }
     }
 
     private fun markAsSeen(autoTriggered: Boolean) {
-        val pin = resolvePin() ?: return
+        val pin = resolvePin(inboxFeedbackText) ?: return
         val incoming = WidgetData.loadIncoming(this)
         val prefs = getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE)
         val lastSeenAt = prefs.getLong("last_seen_updated_at", 0L)
@@ -1191,7 +1225,7 @@ class MainActivity : AppCompatActivity() {
             .setValue(mapOf("type" to "seen", "ts" to System.currentTimeMillis(), "pin" to pin))
             .addOnSuccessListener {
                 seenBtn.text = "Görüldü Onayı Gönderildi ✓"
-                if (!autoTriggered) showBanner("${AppConfig.PARTNER_LABEL} bilgilendirildi ❤️", false)
+                if (!autoTriggered) showFeedback(inboxFeedbackText, "✅ ${AppConfig.PARTNER_LABEL} bilgilendirildi ❤️", false)
             }
     }
 
@@ -1201,34 +1235,119 @@ class MainActivity : AppCompatActivity() {
         if (!cur) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 44)
+                geoFeedbackText?.let { showFeedback(it, "Konum iznini onaylayıp tekrar AÇ'a bas.", true) }
                 return
             }
         }
         prefs.edit().putBoolean("auto_geo_enabled", !cur).apply()
         refreshGeoUI()
         startSyncService()
+        geoFeedbackText?.let {
+            showFeedback(it, if (!cur) "✅ Otomatik konum açıldı." else "Otomatik konum kapatıldı.", false)
+        }
     }
 
     @SuppressLint("MissingPermission")
-    private fun savePresetZone(zoneKey: String) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+    private fun fetchFreshLocation(onResult: (Location?) -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 44)
+            onResult(null)
             return
         }
         val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val loc: Location? = try {
-            lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        } catch (_: Exception) { null }
-        if (loc == null) {
-            showBanner("Konum alınamadı, GPS'i açıp tekrar dene.", true)
-            return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val provider = when {
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                else -> null
+            }
+            if (provider != null) {
+                try {
+                    lm.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(this), Consumer { fresh ->
+                        onResult(fresh ?: SyncService.getBestCachedLocation(this))
+                    })
+                    return
+                } catch (_: Exception) {}
+            }
         }
+        onResult(SyncService.getBestCachedLocation(this))
+    }
+
+    private fun saveCurrentLocationForZone(zoneKey: String, label: String) {
+        geoFeedbackText?.let { showFeedback(it, "📍 Konum alınıyor...", false) }
+        fetchFreshLocation { loc ->
+            if (loc == null) {
+                geoFeedbackText?.let { showFeedback(it, "Konum alınamadı; telefonun Konum (GPS) ayarını açıp tekrar dene veya Haritadan Yapıştır kullan.", true) }
+                return@fetchFreshLocation
+            }
+            saveCoordinates(zoneKey, label, loc.latitude, loc.longitude)
+        }
+    }
+
+    private fun parseLatLng(raw: String): Pair<Double, Double>? {
+        val m = Regex("""(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})""").find(raw) ?: return null
+        val lat = m.groupValues[1].toDoubleOrNull() ?: return null
+        val lng = m.groupValues[2].toDoubleOrNull() ?: return null
+        if (lat !in -90.0..90.0 || lng !in -180.0..180.0) return null
+        return lat to lng
+    }
+
+    private fun showCoordinateDialog(zoneKey: String, label: String) {
+        val input = EditText(this).apply {
+            hint = "Örn: 41.10552, 29.02521"
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("$label Koordinatı Yapıştır")
+            .setMessage("Google Haritalar'da istediğin yere basılı tutup kırmızı iğne bırak, çıkan enlem-boylamı kopyalayıp buraya yapıştır:")
+            .setView(input)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val parsed = parseLatLng(input.text.toString())
+                if (parsed == null) {
+                    geoFeedbackText?.let { showFeedback(it, "Geçerli koordinat bulunamadı (Örn: 41.1055, 29.0252).", true) }
+                } else {
+                    saveCoordinates(zoneKey, label, parsed.first, parsed.second)
+                }
+            }
+            .setNegativeButton("İptal", null)
+            .show()
+    }
+
+    private fun saveCoordinates(zoneKey: String, label: String, lat: Double, lng: Double) {
         getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE).edit()
-            .putFloat("${zoneKey}_lat", loc.latitude.toFloat())
-            .putFloat("${zoneKey}_lng", loc.longitude.toFloat())
+            .putFloat("${zoneKey}_lat", lat.toFloat())
+            .putFloat("${zoneKey}_lng", lng.toFloat())
             .apply()
         refreshGeoUI()
-        showBanner(if (zoneKey == "home") "🏠 Ev konumu kaydedildi!" else "🎓 Okul/İş konumu kaydedildi!", false)
+        val coords = String.format("%.4f, %.4f", lat, lng)
+        geoFeedbackText?.let { showFeedback(it, "✅ $label kaydedildi ($coords)", false) }
+    }
+
+    private fun testGeoNow() {
+        val fb = geoFeedbackText ?: return
+        val pin = resolvePin(fb) ?: return
+        val prefs = getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE)
+        if (prefs.getFloat("campus_lat", 0f) == 0f && prefs.getFloat("aunt_lat", 0f) == 0f) {
+            showFeedback(fb, "Önce Kampüs veya Teyze konumunu kaydet.", true)
+            return
+        }
+        showFeedback(fb, "🔄 Konum kontrol ediliyor...", false)
+        fetchFreshLocation { loc ->
+            if (loc == null) {
+                showFeedback(fb, "Konum alınamadı, GPS'i açıp tekrar dene.", true)
+                return@fetchFreshLocation
+            }
+            val (zoneKey, statusLabel) = SyncService.evaluateZone(this, loc)
+            prefs.edit().putString("last_geo_zone", zoneKey).putString("last_geo_label", statusLabel).apply()
+            FirebaseDatabase.getInstance().getReference(AppConfig.MY_STATUS_NODE)
+                .updateChildren(mapOf("status" to statusLabel, "pin" to pin, "updatedAt" to System.currentTimeMillis()))
+                .addOnSuccessListener {
+                    refreshGeoUI()
+                    showFeedback(fb, "✅ Algılandı ve gönderildi: $statusLabel", false)
+                }
+                .addOnFailureListener { showFeedback(fb, "Hata: ${it.message}", true) }
+        }
     }
 
     private fun refreshGeoUI() {
@@ -1236,19 +1355,21 @@ class MainActivity : AppCompatActivity() {
         val info = geoInfoText ?: return
         val prefs = getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean("auto_geo_enabled", false)
-        val hasHome = prefs.getFloat("home_lat", 0f) != 0f
-        val hasWork = prefs.getFloat("work_lat", 0f) != 0f
+        val hasCamp = prefs.getFloat("campus_lat", 0f) != 0f
+        val hasAunt = prefs.getFloat("aunt_lat", 0f) != 0f
+        val lastLbl = prefs.getString("last_geo_label", "") ?: ""
 
         btn.text = if (enabled) "AÇIK" else "KAPALI"
         btn.setTextColor(Color.WHITE)
         btn.background = roundRect(if (enabled) greenOk else bgInput, 10, borderGray)
 
-        val homeSt = if (hasHome) "Ev ✓" else "Ev —"
-        val workSt = if (hasWork) "Okul/İş ✓" else "Okul/İş —"
+        val campSt = if (hasCamp) "Kampüs ✓" else "Kampüs —"
+        val auntSt = if (hasAunt) "Teyze ✓" else "Teyze —"
+        val lastPart = if (lastLbl.isNotBlank()) " • Son: $lastLbl" else ""
         info.text = if (enabled) {
-            "Aktif ($homeSt | $workSt): Bölgeye girince 1x2 kart otomatik güncellenir."
+            "Aktif ($campSt | $auntSt$lastPart)\nKayıtlı iki yerin dışındayken otomatik '🚶 Dışarıda' yazar."
         } else {
-            "Kapalı ($homeSt | $workSt): Sadece sen açtığında bölge durumunu günceller."
+            "Kapalı ($campSt | $auntSt)\nAçtığında: Kampüste, Teyzesinde veya Dışarıda olarak günceller."
         }
     }
 
@@ -1303,7 +1424,7 @@ class MainActivity : AppCompatActivity() {
             pendingCameraUri = uri
             fileCameraLauncher.launch(uri)
         } catch (e: Exception) {
-            showBanner("Kamera açılamadı: ${e.message}", true)
+            showFeedback(if (forInstant) instantFeedbackText else msgFeedbackText, "Kamera açılamadı: ${e.message}", true)
         }
     }
 
@@ -1344,6 +1465,7 @@ class MainActivity : AppCompatActivity() {
         instantPhotoB64 = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
         instantPreviewImg.setImageBitmap(WidgetData.roundBitmap(sq, 36f))
         instantPreviewWrap.visibility = View.VISIBLE
+        instantFeedbackText.visibility = View.GONE
     }
 
     private fun handleMessagePhotoUri(uri: Uri) {
@@ -1400,8 +1522,8 @@ class MainActivity : AppCompatActivity() {
         val f = audioFile ?: return
         if (f.exists() && f.length() > 500) {
             recordedAudioB64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
-            audioStatusText.text = "✅ Ses kaydı hazır!"
             quickSendVoiceBtn.visibility = View.VISIBLE
+            showFeedback(audioStatusText, "✅ Ses kaydı hazır! Yeşil tuşa basıp gönderebilirsin.", false)
             updatePreviewBadge()
         }
     }
@@ -1420,7 +1542,7 @@ class MainActivity : AppCompatActivity() {
                 setOnCompletionListener { release() }
             }
         } catch (_: Exception) {
-            showBanner("Ses oynatılamadı.", true)
+            showFeedback(inboxFeedbackText, "Ses oynatılamadı.", true)
         }
     }
 
@@ -1489,9 +1611,18 @@ class MainActivity : AppCompatActivity() {
         if (needed.isNotEmpty()) ActivityCompat.requestPermissions(this, needed.toTypedArray(), 11)
     }
 
-    private fun showBanner(msg: String, isError: Boolean) {
-        statusBanner.setTextColor(if (isError) redSoft else Color.parseColor("#4ADE80"))
-        statusBanner.text = msg
+    private fun makeFeedbackView() = TextView(this).apply {
+        textSize = 14f
+        setTypeface(null, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+        setPadding(0, dp(8), 0, dp(2))
+    }
+
+    private fun showFeedback(view: TextView, msg: String, isError: Boolean) {
+        view.setTextColor(if (isError) redSoft else Color.parseColor("#4ADE80"))
+        view.text = msg
+        view.visibility = View.VISIBLE
     }
 
     private fun makeSmallLabel(txt: String, topDp: Int = 0) = TextView(this).apply {
@@ -1523,11 +1654,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun makeGrayButton(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label
-        textSize = 14f
+        textSize = 13f
         setTextColor(textLight)
         isAllCaps = false
         background = roundRect(bgInput, 12, borderGray)
-        setPadding(dp(12), dp(12), dp(12), dp(12))
+        setPadding(dp(10), dp(12), dp(10), dp(12))
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         setOnClickListener { onClick() }
     }

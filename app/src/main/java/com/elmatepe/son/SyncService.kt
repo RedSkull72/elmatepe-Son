@@ -32,6 +32,7 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import java.util.function.Consumer
 
 class SyncService : Service() {
 
@@ -63,6 +64,47 @@ class SyncService : Service() {
             FirebaseDatabase.getInstance().getReference(AppConfig.SEND_EVENT_NODE)
                 .setValue(mapOf("type" to "looked_phone", "ts" to System.currentTimeMillis(), "pin" to pin))
         }
+
+        fun evaluateZone(context: Context, loc: Location): Pair<String, String> {
+            val prefs = context.getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE)
+            val campLat = prefs.getFloat("campus_lat", 0f).toDouble()
+            val campLng = prefs.getFloat("campus_lng", 0f).toDouble()
+            val auntLat = prefs.getFloat("aunt_lat", 0f).toDouble()
+            val auntLng = prefs.getFloat("aunt_lng", 0f).toDouble()
+            val dist = FloatArray(1)
+
+            if (campLat != 0.0 || campLng != 0.0) {
+                Location.distanceBetween(loc.latitude, loc.longitude, campLat, campLng, dist)
+                if (dist[0] <= 400f) return "campus" to "🎓 Kampüste"
+            }
+            if (auntLat != 0.0 || auntLng != 0.0) {
+                Location.distanceBetween(loc.latitude, loc.longitude, auntLat, auntLng, dist)
+                if (dist[0] <= 200f) return "aunt" to "🏠 Teyzesinde"
+            }
+            return "outside" to "🚶 Dışarıda"
+        }
+
+        @SuppressLint("MissingPermission")
+        fun getBestCachedLocation(context: Context): Location? {
+            return try {
+                val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                val providers = listOf(
+                    LocationManager.GPS_PROVIDER,
+                    LocationManager.NETWORK_PROVIDER,
+                    LocationManager.PASSIVE_PROVIDER
+                )
+                var best: Location? = null
+                for (p in providers) {
+                    val loc = try { lm.getLastKnownLocation(p) } catch (_: Exception) { null }
+                    if (loc != null && (best == null || loc.time > best.time)) {
+                        best = loc
+                    }
+                }
+                best
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     private var inboxListener: ValueEventListener? = null
@@ -92,7 +134,7 @@ class SyncService : Service() {
     private val geoCheckRunnable = object : Runnable {
         override fun run() {
             if (AppConfig.IS_SON) checkControlledGeofence()
-            geoHandler.postDelayed(this, 600_000L)
+            geoHandler.postDelayed(this, 480_000L)
         }
     }
 
@@ -312,50 +354,48 @@ class SyncService : Service() {
         val coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fineOk && !coarseOk) return
 
-        val homeLat = prefs.getFloat("home_lat", 0f).toDouble()
-        val homeLng = prefs.getFloat("home_lng", 0f).toDouble()
-        val workLat = prefs.getFloat("work_lat", 0f).toDouble()
-        val workLng = prefs.getFloat("work_lng", 0f).toDouble()
-        if (homeLat == 0.0 && workLat == 0.0) return
+        val hasCampus = prefs.getFloat("campus_lat", 0f) != 0f
+        val hasAunt = prefs.getFloat("aunt_lat", 0f) != 0f
+        if (!hasCampus && !hasAunt) return
 
-        try {
-            val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            var bestLoc: Location? = null
-            for (prov in providers) {
-                val loc = try { lm.getLastKnownLocation(prov) } catch (_: Exception) { null }
-                if (loc != null && (bestLoc == null || loc.time > bestLoc.time)) {
-                    bestLoc = loc
-                }
-            }
-            val cur = bestLoc ?: return
-            val dist = FloatArray(1)
-            var detectedZone = "road"
-
-            if (homeLat != 0.0) {
-                Location.distanceBetween(cur.latitude, cur.longitude, homeLat, homeLng, dist)
-                if (dist[0] <= 220f) detectedZone = "home"
-            }
-            if (detectedZone == "road" && workLat != 0.0) {
-                Location.distanceBetween(cur.latitude, cur.longitude, workLat, workLng, dist)
-                if (dist[0] <= 250f) detectedZone = "work"
-            }
-
+        val applyLocation: (Location) -> Unit = { loc ->
+            val (zoneKey, statusLabel) = evaluateZone(this, loc)
             val lastZone = prefs.getString("last_geo_zone", "") ?: ""
-            if (detectedZone != lastZone) {
-                prefs.edit().putString("last_geo_zone", detectedZone).apply()
-                val newStatus = when (detectedZone) {
-                    "home" -> "🏠 Eve geçtim"
-                    "work" -> "🎓 Okulda / İşte"
-                    else -> "🚌 Yoldayım"
-                }
+            if (zoneKey != lastZone) {
+                prefs.edit().putString("last_geo_zone", zoneKey).putString("last_geo_label", statusLabel).apply()
                 val pin = AppConfig.getSavedPin(this)
                 if (pin.isNotBlank()) {
                     FirebaseDatabase.getInstance().getReference(AppConfig.MY_STATUS_NODE)
-                        .updateChildren(mapOf("status" to newStatus, "pin" to pin, "updatedAt" to System.currentTimeMillis()))
+                        .updateChildren(mapOf("status" to statusLabel, "pin" to pin, "updatedAt" to System.currentTimeMillis()))
                 }
+                onDataUpdated?.invoke()
             }
-        } catch (_: Exception) {}
+        }
+
+        val cached = getBestCachedLocation(this)
+        if (cached != null && System.currentTimeMillis() - cached.time < 300_000L) {
+            applyLocation(cached)
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                val provider = when {
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                    lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                    else -> null
+                }
+                if (provider != null) {
+                    lm.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(this), Consumer { fresh ->
+                        if (fresh != null) applyLocation(fresh) else if (cached != null) applyLocation(cached)
+                    })
+                    return
+                }
+            } catch (_: Exception) {}
+        }
+
+        if (cached != null) applyLocation(cached)
     }
 
     private fun attachListeners() {

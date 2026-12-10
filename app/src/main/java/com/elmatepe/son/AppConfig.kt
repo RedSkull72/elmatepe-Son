@@ -32,7 +32,7 @@ object AppConfig {
     val ALARM_SUBTITLE = if (IS_SON) "Annen sana ulaşmaya çalışıyor ❤️" else "İrfan sana ulaşmaya çalışıyor ❤️"
 
     val STATUS_OPTIONS = if (IS_SON) {
-        listOf("🏠 Eve geçtim", "📚 Dersteyim", "🍽️ Yemek yedim", "🚌 Yoldayım", "🏋️ Antrenmandayım", "🎓 Okulda / İşte", "😴 Uyuyorum")
+        listOf("🎓 Kampüste", "🏠 Teyzesinde", "🚶 Dışarıda", "📚 Dersteyim", "🍽️ Yemek yedim", "🚌 Yoldayım", "😴 Uyuyorum")
     } else {
         listOf("🏠 Evdeyim", "🛒 Çarşıdayım", "🍳 Yemek yapıyorum", "☕ Dinleniyorum", "🚶 Yürüyüşteyim", "🚌 Yoldayım", "😴 Uyuyorum")
     }
