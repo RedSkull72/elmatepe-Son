@@ -15,6 +15,7 @@ object AppConfig {
     val RECV_WIDGET_NODE = if (IS_SON) "elmatepe_widget_son" else "elmatepe_widget_mom"
     val PHOTO_SEND_NODE = if (IS_SON) "elmatepe_gallery/photo_mom" else "elmatepe_gallery/photo_son"
     val PHOTO_RECV_NODE = if (IS_SON) "elmatepe_gallery/photo_son" else "elmatepe_gallery/photo_mom"
+    const val HOMECOMING_NODE = "elmatepe_gallery/homecoming"
     val MY_STATUS_NODE = if (IS_SON) "elmatepe_status_son" else "elmatepe_status_mom"
     val PARTNER_STATUS_NODE = if (IS_SON) "elmatepe_status_mom" else "elmatepe_status_son"
     val SEND_EVENT_NODE = if (IS_SON) "elmatepe_events_mom" else "elmatepe_events_son"
@@ -35,6 +36,12 @@ object AppConfig {
         listOf("🎓 Kampüste", "🏠 Teyzesinde", "🚶 Dışarıda", "📚 Dersteyim", "🍽️ Yemek yedim", "🚌 Yoldayım", "😴 Uyuyorum")
     } else {
         listOf("🏠 Evdeyim", "🛒 Çarşıdayım", "🍳 Yemek yapıyorum", "☕ Dinleniyorum", "🚶 Yürüyüşteyim", "🚌 Yoldayım", "😴 Uyuyorum")
+    }
+
+    val QUICK_REPLIES = if (IS_SON) {
+        listOf("❤️ Tamam anneciğim", "📞 Müsait olunca ararım", "👍 İyiyim, merak etme")
+    } else {
+        listOf("📞 Müsait olunca ara", "💐 Dikkat et kendine", "❤️ Aferin oğlum")
     }
 
     fun ensureFirebase(context: Context) {

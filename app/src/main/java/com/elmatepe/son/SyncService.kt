@@ -109,6 +109,7 @@ class SyncService : Service() {
 
     private var inboxListener: ValueEventListener? = null
     private var instantPhotoListener: ValueEventListener? = null
+    private var homecomingListener: ValueEventListener? = null
     private var partnerStatusListener: ValueEventListener? = null
     private var flowerListener: ValueEventListener? = null
     private var eventListener: ValueEventListener? = null
@@ -150,6 +151,7 @@ class SyncService : Service() {
             if (lastPushedBat < 0 || kotlin.math.abs(pct - lastPushedBat) >= 2 || chg != lastPushedCharging) {
                 pushBattery(pct, chg)
             }
+            checkLowBatteryNotice(pct, chg)
         }
     }
 
@@ -170,12 +172,31 @@ class SyncService : Service() {
         startForegroundNotif()
         val (p, c) = AppConfig.readBattery(this)
         if (p >= 0 && lastPushedBat < 0) pushBattery(p, c)
+        if (p >= 0) checkLowBatteryNotice(p, c)
         attachListeners()
         if (AppConfig.IS_SON) {
             geoHandler.removeCallbacks(geoCheckRunnable)
             geoHandler.postDelayed(geoCheckRunnable, 5_000L)
         }
         return START_STICKY
+    }
+
+    private fun checkLowBatteryNotice(pct: Int, chg: Boolean) {
+        if (!AppConfig.IS_SON) return
+        val prefs = getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE)
+        if (chg || pct >= 20) {
+            if (prefs.getBoolean("low_bat_alert_sent", false)) {
+                prefs.edit().putBoolean("low_bat_alert_sent", false).apply()
+            }
+            return
+        }
+        if (pct in 1..12 && !prefs.getBoolean("low_bat_alert_sent", false)) {
+            val pin = AppConfig.getSavedPin(this)
+            if (pin.isBlank()) return
+            prefs.edit().putBoolean("low_bat_alert_sent", true).apply()
+            FirebaseDatabase.getInstance().getReference(AppConfig.SEND_EVENT_NODE)
+                .setValue(mapOf("type" to "low_battery", "msg" to pct.toString(), "ts" to System.currentTimeMillis(), "pin" to pin))
+        }
     }
 
     private fun startForegroundNotif() {
@@ -220,6 +241,7 @@ class SyncService : Service() {
         val notif = NotificationCompat.Builder(this, "elmatepe_alerts")
             .setContentTitle("Elmatepe ❤️")
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSmallIcon(R.drawable.ic_elmatepe)
             .setContentIntent(pi)
             .setAutoCancel(true)
@@ -450,6 +472,19 @@ class SyncService : Service() {
             db.getReference(AppConfig.PHOTO_RECV_NODE).addValueEventListener(instantPhotoListener!!)
         }
 
+        if (homecomingListener == null) {
+            homecomingListener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val millis = snapshot.child("dateMillis").getValue(Long::class.java) ?: 0L
+                    WidgetData.saveHomecomingDate(this@SyncService, millis)
+                    ElmatepeWidgetProvider.updateAll(this@SyncService)
+                    onDataUpdated?.invoke()
+                }
+                override fun onCancelled(error: DatabaseError) {}
+            }
+            db.getReference(AppConfig.HOMECOMING_NODE).addValueEventListener(homecomingListener!!)
+        }
+
         if (partnerStatusListener == null) {
             partnerStatusListener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
@@ -487,6 +522,7 @@ class SyncService : Service() {
                     if (!snapshot.exists()) return
                     val ts = snapshot.child("ts").getValue(Long::class.java) ?: return
                     val type = snapshot.child("type").getValue(String::class.java) ?: return
+                    val extraMsg = snapshot.child("msg").getValue(String::class.java) ?: ""
                     val prefs = getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE)
                     val lastTs = prefs.getLong("last_event_ts", 0L)
                     if (ts <= lastTs) return
@@ -497,6 +533,11 @@ class SyncService : Service() {
                         "ring_phone" -> startAlarmNow()
                         "looked_phone" -> showAlert("${AppConfig.PARTNER_LABEL} telefonuna baktı 👋")
                         "watered_flower" -> showAlert("${AppConfig.PARTNER_LABEL} çiçeğimizi suladı 🌺💧")
+                        "quick_reply" -> if (extraMsg.isNotBlank()) showAlert("${AppConfig.PARTNER_LABEL}: $extraMsg")
+                        "low_battery" -> {
+                            val pct = extraMsg.ifBlank { "12" }
+                            showAlert("🪫 İrfan'ın şarjı %$pct, telefonu kapanırsa merak etme.")
+                        }
                     }
                 }
                 override fun onCancelled(error: DatabaseError) {}
@@ -512,6 +553,7 @@ class SyncService : Service() {
         val db = FirebaseDatabase.getInstance()
         inboxListener?.let { db.getReference(AppConfig.RECV_WIDGET_NODE).removeEventListener(it) }
         instantPhotoListener?.let { db.getReference(AppConfig.PHOTO_RECV_NODE).removeEventListener(it) }
+        homecomingListener?.let { db.getReference(AppConfig.HOMECOMING_NODE).removeEventListener(it) }
         partnerStatusListener?.let { db.getReference(AppConfig.PARTNER_STATUS_NODE).removeEventListener(it) }
         flowerListener?.let { db.getReference(AppConfig.FLOWER_NODE).removeEventListener(it) }
         eventListener?.let { db.getReference(AppConfig.RECV_EVENT_NODE).removeEventListener(it) }

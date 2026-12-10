@@ -2,6 +2,7 @@ package com.elmatepe.son
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.DatePickerDialog
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -57,6 +58,7 @@ import com.google.firebase.database.ValueEventListener
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Calendar
 import java.util.function.Consumer
 import kotlin.random.Random
 
@@ -101,6 +103,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var previewAnimBadge: TextView
     private lateinit var previewImg: ImageView
     private lateinit var previewText: TextView
+    private lateinit var previewCountdown: TextView
     private lateinit var titleInput: EditText
     private lateinit var msgInput: EditText
     private lateinit var msgFeedbackText: TextView
@@ -163,6 +166,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inboxTitle: TextView
     private lateinit var inboxImg: ImageView
     private lateinit var inboxText: TextView
+    private lateinit var inboxCountdown: TextView
     private lateinit var playVoiceBtn: Button
     private lateinit var replayAnimBtn: Button
     private lateinit var seenBtn: Button
@@ -171,6 +175,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inboxInstantPhotoImg: ImageView
 
     // Ortak Tab
+    private lateinit var homecomingCard: LinearLayout
+    private lateinit var homecomingStatusText: TextView
+    private var homecomingFeedbackText: TextView? = null
     private lateinit var ringFeedbackText: TextView
     private lateinit var flowerStateText: TextView
     private lateinit var flowerSubText: TextView
@@ -369,6 +376,7 @@ class MainActivity : AppCompatActivity() {
         refreshAlarmBanner()
         refreshInboxUI()
         refreshSharedUI()
+        updatePreviewStyle()
         if (AppConfig.IS_SON) refreshGeoUI()
     }
 
@@ -608,6 +616,16 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(14), 0, dp(8))
         }
         previewBox.addView(previewText)
+
+        previewCountdown = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(0, dp(4), 0, 0)
+        }
+        previewBox.addView(previewCountdown)
         sendContainer.addView(previewBox)
 
         val formCard = makeCard()
@@ -752,12 +770,11 @@ class MainActivity : AppCompatActivity() {
         }
         formCard.addView(sendBtn)
 
-        // Direkt Mesaji Gonder butonunun altinda gosterilen onay metni!
         msgFeedbackText = makeFeedbackView()
         formCard.addView(msgFeedbackText)
         sendContainer.addView(formCard)
 
-        // 4. DURUM ROZETLERI (1x2 Kart Icin)
+        // 4. DURUM ROZETLERI
         val statusCard = makeCard()
         statusCard.addView(TextView(this).apply {
             text = "Durumunu Seç (1x2 Kart)"
@@ -790,7 +807,7 @@ class MainActivity : AppCompatActivity() {
         statusCard.addView(statusFeedbackText)
         sendContainer.addView(statusCard)
 
-        // 5. KONTROLLU 3 DURUMLU OTOMATIK KONUM (Sadece Irfan'in uygulamasinda)
+        // 5. KONTROLLU 3 DURUMLU OTOMATIK KONUM (Sadece Irfan)
         if (AppConfig.IS_SON) {
             val geoCard = makeCard()
             val geoHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -817,7 +834,6 @@ class MainActivity : AppCompatActivity() {
             }
             geoCard.addView(geoInfoText)
 
-            // Kampus Kayit Satiri
             geoCard.addView(makeSmallLabel("🎓 Kampüs Konumu (400m alanı)", topDp = 2))
             val campRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             campRow.addView(makeGrayButton("📍 Kampüsteyim") { saveCurrentLocationForZone("campus", "🎓 Kampüs") })
@@ -826,7 +842,6 @@ class MainActivity : AppCompatActivity() {
             })
             geoCard.addView(campRow)
 
-            // Teyze Kayit Satiri
             geoCard.addView(makeSmallLabel("🏠 Teyze Konumu (200m alanı)", topDp = 12))
             val auntRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             auntRow.addView(makeGrayButton("📍 Teyzedeyim") { saveCurrentLocationForZone("aunt", "🏠 Teyze") })
@@ -835,7 +850,6 @@ class MainActivity : AppCompatActivity() {
             })
             geoCard.addView(auntRow)
 
-            // Anlik Test & Kontrol Butonu
             geoCard.addView(Button(this).apply {
                 text = "🔄 Şimdi Konumu Kontrol Et"
                 textSize = 14f
@@ -890,9 +904,19 @@ class MainActivity : AppCompatActivity() {
             setTextColor(textLight)
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(0, dp(16), 0, dp(12))
+            setPadding(0, dp(16), 0, dp(8))
         }
         inboxCard.addView(inboxText)
+
+        inboxCountdown = TextView(this).apply {
+            textSize = 13f
+            setTextColor(textLight)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        inboxCard.addView(inboxCountdown)
 
         playVoiceBtn = Button(this).apply {
             text = "🔊 Sesli Notu Dinle"
@@ -937,9 +961,35 @@ class MainActivity : AppCompatActivity() {
         }
         inboxCard.addView(seenBtn)
 
+        // Klavyesiz Hizli Yanitlar (Tek Dokunus)
+        val quickReplyCard = makeCard()
+        quickReplyCard.addView(TextView(this).apply {
+            text = "⚡ Tek Tıkla Hızlı Cevap"
+            textSize = 15f
+            setTextColor(textLight)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, 0, dp(8))
+        })
+        AppConfig.QUICK_REPLIES.forEachIndexed { idx, reply ->
+            quickReplyCard.addView(Button(this).apply {
+                text = reply
+                textSize = 15f
+                setTextColor(textLight)
+                setTypeface(null, Typeface.BOLD)
+                isAllCaps = false
+                background = roundRect(bgInput, 12, borderGray)
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (idx > 0) topMargin = dp(8)
+                }
+                setOnClickListener { sendQuickReply(reply) }
+            })
+        }
         inboxFeedbackText = makeFeedbackView()
-        inboxCard.addView(inboxFeedbackText)
+        quickReplyCard.addView(inboxFeedbackText)
+
         inboxContainer.addView(inboxCard)
+        inboxContainer.addView(quickReplyCard)
 
         inboxInstantPhotoCard = makeCard().apply {
             gravity = Gravity.CENTER
@@ -978,6 +1028,53 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildSharedTab() {
+        // 1. EVE DONUS SAYACI (Sadece Irfan duzenleyebilir, anne sadece gorur)
+        homecomingCard = makeCard().apply { gravity = Gravity.CENTER }
+        homecomingCard.addView(TextView(this).apply {
+            text = "🏡 Eve Dönüş Sayacı"
+            textSize = 16f
+            setTextColor(textLight)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+        homecomingStatusText = TextView(this).apply {
+            text = "Henüz tarih belirlenmedi"
+            textSize = 19f
+            setTextColor(Color.parseColor("#86EFAC"))
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        homecomingCard.addView(homecomingStatusText)
+
+        if (AppConfig.IS_SON) {
+            val hcBtnRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(6)
+                }
+            }
+            hcBtnRow.addView(Button(this).apply {
+                text = "📅 Tarih Seç"
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                setTypeface(null, Typeface.BOLD)
+                isAllCaps = false
+                background = roundRect(greenOk, 12, 0)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f)
+                setOnClickListener { openHomecomingDatePicker() }
+            })
+            hcBtnRow.addView(makeGrayButton("✖ Kaldır") { clearHomecomingDate() }.apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+            })
+            homecomingCard.addView(hcBtnRow)
+            homecomingFeedbackText = makeFeedbackView()
+            homecomingCard.addView(homecomingFeedbackText)
+        }
+        sharedContainer.addView(homecomingCard)
+
+        // 2. ACIL ULASIM ALARMI
         val ringCard = makeCard()
         ringCard.addView(TextView(this).apply {
             text = "🔔 Acil Ulaşım Alarmı"
@@ -1007,6 +1104,7 @@ class MainActivity : AppCompatActivity() {
         ringCard.addView(ringFeedbackText)
         sharedContainer.addView(ringCard)
 
+        // 3. ORTAK CICEK SULAMA
         val flowerCard = makeCard().apply { gravity = Gravity.CENTER }
         flowerCard.addView(TextView(this).apply {
             text = "🌺 Ortak Saksı Çiçeğimiz"
@@ -1058,6 +1156,50 @@ class MainActivity : AppCompatActivity() {
         sharedContainer.addView(settingsCard)
     }
 
+    private fun openHomecomingDatePicker() {
+        val fb = homecomingFeedbackText ?: return
+        val pin = resolvePin(fb) ?: return
+        val cal = Calendar.getInstance()
+        val dialog = DatePickerDialog(this, { _, year, month, day ->
+            val millis = Calendar.getInstance().apply { set(year, month, day, 12, 0, 0) }.timeInMillis
+            FirebaseDatabase.getInstance().getReference(AppConfig.HOMECOMING_NODE)
+                .setValue(mapOf("dateMillis" to millis, "pin" to pin))
+                .addOnSuccessListener {
+                    WidgetData.saveHomecomingDate(this, millis)
+                    ElmatepeWidgetProvider.updateAll(this)
+                    refreshAllUI()
+                    showFeedback(fb, "✅ Eve dönüş tarihi kaydedildi!", false)
+                }
+                .addOnFailureListener { showFeedback(fb, "Hata: ${it.message}", true) }
+        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH))
+        dialog.datePicker.minDate = System.currentTimeMillis() - 1000L
+        dialog.show()
+    }
+
+    private fun clearHomecomingDate() {
+        val fb = homecomingFeedbackText ?: return
+        val pin = resolvePin(fb) ?: return
+        FirebaseDatabase.getInstance().getReference(AppConfig.HOMECOMING_NODE)
+            .setValue(mapOf("dateMillis" to 0L, "pin" to pin))
+            .addOnSuccessListener {
+                WidgetData.saveHomecomingDate(this, 0L)
+                ElmatepeWidgetProvider.updateAll(this)
+                refreshAllUI()
+                showFeedback(fb, "Eve dönüş sayacı kaldırıldı.", false)
+            }
+            .addOnFailureListener { showFeedback(fb, "Hata: ${it.message}", true) }
+    }
+
+    private fun sendQuickReply(replyText: String) {
+        val pin = resolvePin(inboxFeedbackText) ?: return
+        FirebaseDatabase.getInstance().getReference(AppConfig.SEND_EVENT_NODE)
+            .setValue(mapOf("type" to "quick_reply", "msg" to replyText, "ts" to System.currentTimeMillis(), "pin" to pin))
+            .addOnSuccessListener {
+                showFeedback(inboxFeedbackText, "✅ Gönderildi: $replyText", false)
+            }
+            .addOnFailureListener { showFeedback(inboxFeedbackText, "Hata: ${it.message}", true) }
+    }
+
     private fun refreshFontSelection(activeIdx: Int) {
         fontButtons.forEachIndexed { i, tv ->
             val selected = i == activeIdx
@@ -1090,8 +1232,17 @@ class MainActivity : AppCompatActivity() {
         previewBox.background = roundRect(bgInt, 22, borderGray)
         previewTitle.setTextColor(fgInt)
         previewText.setTextColor(fgInt)
+        previewCountdown.setTextColor(fgInt)
         previewTitle.typeface = WidgetData.getTypeface(selectedFont)
         previewText.typeface = WidgetData.getTypeface(selectedFont)
+
+        val hcTxt = WidgetData.getHomecomingText(this)
+        if (hcTxt.isNotBlank()) {
+            previewCountdown.text = hcTxt
+            previewCountdown.visibility = View.VISIBLE
+        } else {
+            previewCountdown.visibility = View.GONE
+        }
 
         val len = msgInput.text.toString().trim().length
         val hasImg = previewImg.visibility == View.VISIBLE
@@ -1386,6 +1537,15 @@ class MainActivity : AppCompatActivity() {
         inboxText.typeface = WidgetData.getTypeface(data.font)
         inboxText.text = data.message.ifBlank { "Henüz mesaj gelmedi ❤️" }
 
+        val hcTxt = WidgetData.getHomecomingText(this)
+        if (hcTxt.isNotBlank()) {
+            inboxCountdown.setTextColor(fg)
+            inboxCountdown.text = hcTxt
+            inboxCountdown.visibility = View.VISIBLE
+        } else {
+            inboxCountdown.visibility = View.GONE
+        }
+
         val bmp = WidgetData.decodeBitmap(data.imageBase64, roundedCorners = true)
         if (bmp != null) {
             inboxImg.setImageBitmap(bmp)
@@ -1414,6 +1574,19 @@ class MainActivity : AppCompatActivity() {
         val (label, count, byWho) = WidgetData.getFlowerInfo(this)
         flowerStateText.text = label
         flowerSubText.text = if (byWho.isNotBlank()) "Toplam sulama: $count • Son sulayan: $byWho" else "Toplam sulama: $count"
+
+        val hcTxt = WidgetData.getHomecomingText(this)
+        if (AppConfig.IS_SON) {
+            homecomingCard.visibility = View.VISIBLE
+            homecomingStatusText.text = hcTxt.ifBlank { "Henüz tarih seçilmedi" }
+        } else {
+            if (hcTxt.isNotBlank()) {
+                homecomingCard.visibility = View.VISIBLE
+                homecomingStatusText.text = hcTxt
+            } else {
+                homecomingCard.visibility = View.GONE
+            }
+        }
     }
 
     private fun launchFullCamera(forInstant: Boolean) {

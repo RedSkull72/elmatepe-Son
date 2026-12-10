@@ -101,6 +101,15 @@ class ElmatepeWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_message_img, View.GONE)
             }
 
+            val countdownTxt = WidgetData.getHomecomingText(context)
+            if (countdownTxt.isNotBlank()) {
+                views.setTextViewText(R.id.widget_countdown, countdownTxt)
+                views.setTextColor(R.id.widget_countdown, fgInt)
+                views.setViewVisibility(R.id.widget_countdown, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_countdown, View.GONE)
+            }
+
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("open_tab", "inbox")

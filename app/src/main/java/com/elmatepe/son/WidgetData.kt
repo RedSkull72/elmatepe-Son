@@ -11,6 +11,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.Base64
+import java.util.Calendar
 
 data class WidgetData(
     val title: String = "BAŞLIK",
@@ -67,6 +68,37 @@ data class WidgetData(
         fun loadInstantPhoto(context: Context): Pair<String, Long> {
             val p = context.getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE)
             return (p.getString("instantPhotoBase64", "") ?: "") to p.getLong("instantPhotoTs", 0L)
+        }
+
+        fun saveHomecomingDate(context: Context, millis: Long) {
+            context.getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE).edit()
+                .putLong("homecomingMillis", millis)
+                .apply()
+        }
+
+        fun getHomecomingText(context: Context): String {
+            val targetMillis = context.getSharedPreferences(AppConfig.PREFS_DATA, Context.MODE_PRIVATE)
+                .getLong("homecomingMillis", 0L)
+            if (targetMillis <= 0L) return ""
+            val today = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val target = Calendar.getInstance().apply {
+                timeInMillis = targetMillis
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val diffDays = ((target.timeInMillis - today.timeInMillis) / 86_400_000L).toInt()
+            return when {
+                diffDays > 0 -> "🏡 Eve dönüşe $diffDays gün kaldı"
+                diffDays == 0 -> "🎉 Bugün eve geliyorum!"
+                else -> ""
+            }
         }
 
         fun savePartnerStatus(context: Context, status: String, battery: Int, charging: Boolean) {
