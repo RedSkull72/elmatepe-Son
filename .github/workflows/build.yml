@@ -1,0 +1,57 @@
+name: Build Elmatepe APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Signing Keystore
+        uses: actions/cache@v4
+        with:
+          path: app/release.keystore
+          key: elmatepe-keystore-v2
+
+      - name: Generate Signing Keystore
+        run: |
+          if [ ! -f app/release.keystore ]; then
+            keytool -genkeypair -v -keystore app/release.keystore -alias elmatepe -keyalg RSA -keysize 2048 -validity 10000 -storepass elmatepe2652 -keypass elmatepe2652 -dname "CN=Elmatepe, OU=App, O=Elmatepe, L=Istanbul, S=Istanbul, C=TR"
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Signed APK
+        run: |
+          gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk Elmatepe-Son.apk
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Elmatepe-Son.apk
+          path: Elmatepe-Son.apk
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1
+          name: Elmatepe v1.1
+          files: Elmatepe-Son.apk
