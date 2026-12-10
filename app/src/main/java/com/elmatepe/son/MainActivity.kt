@@ -94,7 +94,8 @@ class MainActivity : AppCompatActivity() {
     // Mesaj Karti Bilesenleri
     private lateinit var previewBox: LinearLayout
     private lateinit var previewTitle: TextView
-    private lateinit var previewBadge: TextView
+    private lateinit var previewVoiceBadge: TextView
+    private lateinit var previewAnimBadge: TextView
     private lateinit var previewImg: ImageView
     private lateinit var previewText: TextView
     private lateinit var titleInput: EditText
@@ -543,7 +544,20 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val topPreviewRow = RelativeLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28))
+        }
+        previewVoiceBadge = TextView(this).apply {
+            text = "🔊 Sesli"
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            background = roundRect(greenOk, 16, 0)
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+            visibility = View.GONE
+            layoutParams = RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                addRule(RelativeLayout.ALIGN_PARENT_START)
+                addRule(RelativeLayout.CENTER_VERTICAL)
+            }
         }
         previewTitle = TextView(this).apply {
             text = "BAŞLIK"
@@ -551,27 +565,29 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
             isAllCaps = true
+            maxLines = 1
             gravity = Gravity.CENTER
-            setPadding(dp(64), 0, dp(64), 0)
+            setPadding(dp(76), 0, dp(76), 0)
             layoutParams = RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 addRule(RelativeLayout.CENTER_IN_PARENT)
             }
         }
-        previewBadge = TextView(this).apply {
+        previewAnimBadge = TextView(this).apply {
             text = "✨ Dokun"
             textSize = 10f
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
             background = roundRect(redPrimary, 16, 0)
-            setPadding(dp(10), dp(3), dp(10), dp(3))
+            setPadding(dp(9), dp(3), dp(9), dp(3))
             visibility = View.GONE
             layoutParams = RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 addRule(RelativeLayout.ALIGN_PARENT_END)
                 addRule(RelativeLayout.CENTER_VERTICAL)
             }
         }
+        topPreviewRow.addView(previewVoiceBadge)
         topPreviewRow.addView(previewTitle)
-        topPreviewRow.addView(previewBadge)
+        topPreviewRow.addView(previewAnimBadge)
         previewBox.addView(topPreviewRow)
 
         previewImg = ImageView(this).apply {
@@ -1409,11 +1425,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updatePreviewBadge() {
-        when {
-            recordedAudioB64.isNotBlank() -> { previewBadge.text = "🔊 Sesli"; previewBadge.visibility = View.VISIBLE }
-            selectedAnim != "none" -> { previewBadge.text = "✨ Dokun"; previewBadge.visibility = View.VISIBLE }
-            else -> previewBadge.visibility = View.GONE
-        }
+        previewVoiceBadge.visibility = if (recordedAudioB64.isNotBlank()) View.VISIBLE else View.GONE
+        previewAnimBadge.visibility = if (selectedAnim != "none") View.VISIBLE else View.GONE
     }
 
     private fun playFullScreenAnim(type: String) {

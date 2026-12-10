@@ -64,17 +64,14 @@ class ElmatepeWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_title, fgInt)
             views.setTextViewText(R.id.widget_title, data.title.ifBlank { "BAŞLIK" })
 
-            when {
-                data.audioBase64.isNotBlank() -> {
-                    views.setTextViewText(R.id.widget_badge, "🔊 Sesli")
-                    views.setViewVisibility(R.id.widget_badge, View.VISIBLE)
-                }
-                data.animation != "none" && data.animation.isNotBlank() -> {
-                    views.setTextViewText(R.id.widget_badge, "✨ Dokun")
-                    views.setViewVisibility(R.id.widget_badge, View.VISIBLE)
-                }
-                else -> views.setViewVisibility(R.id.widget_badge, View.GONE)
-            }
+            views.setViewVisibility(
+                R.id.widget_voice_badge,
+                if (data.audioBase64.isNotBlank()) View.VISIBLE else View.GONE
+            )
+            views.setViewVisibility(
+                R.id.widget_anim_badge,
+                if (data.animation != "none" && data.animation.isNotBlank()) View.VISIBLE else View.GONE
+            )
 
             val bmp = WidgetData.decodeBitmap(data.imageBase64, roundedCorners = true)
             val len = data.message.trim().length
